@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, nullcontext
 import json
 from pathlib import Path
 
@@ -13,33 +12,6 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from bruv.data import encode_file, label_token_ids
 from bruv.train import evaluate
-
-
-@contextmanager
-def cpu_reference_kernels(model):
-    base = model.get_base_model() if hasattr(model, "get_base_model") else model
-    if base.config.model_type != "qwen3_5_text":
-        yield
-        return
-
-    # Transformers selects installed FLA kernels at import time, even for CPU tensors.
-    # The decorated functions retain their PyTorch reference implementations.
-    from transformers.models.qwen3_5 import modeling_qwen3_5
-
-    names = ("torch_chunk_gated_delta_rule", "torch_recurrent_gated_delta_rule")
-    original = {name: getattr(modeling_qwen3_5, name) for name in names}
-    try:
-        for name, function in original.items():
-            reference = function
-            while hasattr(reference, "__wrapped__"):
-                reference = reference.__wrapped__
-            if reference is function:
-                raise RuntimeError(f"PyTorch reference kernel unavailable: {name}")
-            setattr(modeling_qwen3_5, name, reference)
-        yield
-    finally:
-        for name, function in original.items():
-            setattr(modeling_qwen3_5, name, function)
 
 
 def main():
@@ -105,16 +77,14 @@ def main():
     if args.adapter:
         model = PeftModel.from_pretrained(model, args.adapter)
     labels = torch.tensor(label_token_ids(tokenizer), device=device)
-    kernels = cpu_reference_kernels(model) if device.type == "cpu" else nullcontext()
-    with kernels:
-        metrics = evaluate(
-            model,
-            rows,
-            args.batch_size or recipe["batch_size"],
-            tokenizer.pad_token_id,
-            labels,
-            device,
-        )
+    metrics = evaluate(
+        model,
+        rows,
+        args.batch_size or recipe["batch_size"],
+        tokenizer.pad_token_id,
+        labels,
+        device,
+    )
     print(json.dumps(metrics, indent=2))
 
 
