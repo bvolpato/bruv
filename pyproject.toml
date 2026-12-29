@@ -7,9 +7,9 @@ requires-python = ">=3.12,<3.15"
 license = "MIT"
 dependencies = [
   "accelerate>=1.16.0,<2",
-  "flash-linear-attention[cuda]>=0.6.1",
+  "flash-linear-attention[cuda]>=0.6.2",
   "peft>=0.22.0,<1",
-  "torch>=2.15.0,<3",
+  "torch>=2.16.0,<3",
   "transformers>=5.27.1,<6",
 ]
 
